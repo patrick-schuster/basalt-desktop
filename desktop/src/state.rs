@@ -138,11 +138,6 @@ pub struct State {
     started: bool,
 }
 impl State {
-    /// Whether a switch to another chat is in flight: the previous chat stays
-    /// on screen until its reply swaps the conversation in.
-    pub fn opening_chat(&self) -> bool {
-        self.opening.is_some()
-    }
     pub fn field(&self, key: &str) -> &str {
         self.fields.get(key).map(String::as_str).unwrap_or_default()
     }

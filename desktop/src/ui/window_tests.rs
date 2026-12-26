@@ -265,7 +265,6 @@ fn switching_chats_keeps_the_old_chat_until_the_reply_lands(cx: &mut TestAppCont
         let s = &view.read(app).s;
         assert_eq!(s.chat.id, "old");
         assert_eq!(s.chat.turns.len(), 2);
-        assert!(s.opening_chat());
         assert!(s.outbox.iter().any(|r| r["args"][1] == "/a/v1/chats/new"));
     });
     assert!(cx.debug_bounds("chat-stack").is_some());
@@ -282,7 +281,6 @@ fn switching_chats_keeps_the_old_chat_until_the_reply_lands(cx: &mut TestAppCont
         let s = &view.read(app).s;
         assert_eq!(s.chat.id, "new");
         assert_eq!(s.chat.turns.len(), 1);
-        assert!(!s.opening_chat());
         assert_eq!(s.focus, None);
     });
     assert!(cx.debug_bounds("chat-stack").is_some());
@@ -312,7 +310,6 @@ fn switching_from_another_page_stays_until_the_reply_lands(cx: &mut TestAppConte
         let s = &view.read(app).s;
         assert_eq!(s.page, Page::Models);
         assert_eq!(s.chat.id, "old");
-        assert!(s.opening_chat());
     });
     assert!(cx.debug_bounds("chat-stack").is_none());
     cx.update(|w, app| {
@@ -327,7 +324,6 @@ fn switching_from_another_page_stays_until_the_reply_lands(cx: &mut TestAppConte
         let s = &view.read(app).s;
         assert_eq!(s.page, Page::Chat);
         assert_eq!(s.chat.id, "new");
-        assert!(!s.opening_chat());
     });
     assert!(cx.debug_bounds("chat-stack").is_some());
 }
@@ -350,7 +346,6 @@ fn switching_from_a_fresh_chat_keeps_the_picker_until_the_reply_lands(cx: &mut T
         let s = &view.read(app).s;
         assert!(s.chat.id.is_empty());
         assert!(s.chat.turns.is_empty());
-        assert!(s.opening_chat());
     });
     assert!(cx.debug_bounds("pick-title").is_some());
     assert!(cx.debug_bounds("chat-stack").is_none());
@@ -365,7 +360,6 @@ fn switching_from_a_fresh_chat_keeps_the_picker_until_the_reply_lands(cx: &mut T
     cx.update(|_, app| {
         let s = &view.read(app).s;
         assert_eq!(s.chat.id, "new");
-        assert!(!s.opening_chat());
     });
     assert!(cx.debug_bounds("chat-stack").is_some());
     assert!(cx.debug_bounds("pick-title").is_none());
@@ -397,7 +391,6 @@ fn a_stale_chat_reply_does_not_replace_the_newer_switch(cx: &mut TestAppContext)
         let s = &view.read(app).s;
         assert_eq!(s.chat.id, "old");
         assert_eq!(s.chat.turns.len(), 1);
-        assert!(s.opening_chat());
     });
     cx.update(|w, app| {
         view.update(app, |ui, cx| {
@@ -411,7 +404,6 @@ fn a_stale_chat_reply_does_not_replace_the_newer_switch(cx: &mut TestAppContext)
         let s = &view.read(app).s;
         assert_eq!(s.chat.id, "second");
         assert_eq!(s.chat.turns[0]["content"], "fresh");
-        assert!(!s.opening_chat());
     });
 }
 

@@ -303,9 +303,6 @@ impl Desktop {
             .read
             .get("", self.changes, || Read { waits: !held(&c.turns).is_empty(), usage: s.context_usage(salty) });
         let pending = if read.waits { held(&c.turns) } else { vec![] };
-        // A switch in flight leaves the current chat untouched until its reply
-        // swaps the conversation in, so this still describes what is on screen:
-        // an empty chat keeps its picker, a filled one keeps its transcript.
         let empty = c.turns.is_empty();
         let handle = &self.transcripts[usize::from(salty)];
         let width = if salty { panels::panel_width(compact_panel(s, window)) } else { workspace_width(s, window) };
@@ -399,10 +396,7 @@ impl Desktop {
                 )
             })
             .when(!salty, |d| {
-                // A switch in flight leaves the current chat untouched until its reply
-                // swaps the conversation in, so this still describes what is on screen;
-                // the composer waits for the chat it would be sending to.
-                let blocked = c.folder.is_null() || s.opening_chat() || !pending.is_empty();
+                let blocked = c.folder.is_null() || !pending.is_empty();
                 let ready = !blocked
                     && c.reading_files == 0
                     && (!s.chat_model().is_empty() || s.model_coming())
