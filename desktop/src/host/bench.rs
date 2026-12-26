@@ -2,9 +2,37 @@ use super::*;
 use crate::state::number;
 const STEPS: [(&str, &str); 4] =
     [("conv", "Conversation"), ("struct", "Structured JSON"), ("prose", "Prose"), ("prefill", "Prefill (16K)")];
+/// The GPUs `model` runs on, as rows of the hardware list; the whole list when the server does not say which. The engine names its
+/// own by PCI address, a pool has one GPU for each replica, and a model's gpu_ids are nvidia-smi's numbers, as the list's are.
+fn model_gpus<'a>(m: &'a V, model: &str) -> Vec<&'a V> {
+    let all = list(&m["hardware_static"]["gpus"]);
+    let bus = |s: &str| s.split([':', '.']).map(|x| u32::from_str_radix(x, 16).ok()).collect::<V>();
+    let shown = !model.is_empty() && m["engine"]["model"] == model;
+    let own = text(&m["engine"]["gpus"]);
+    let pool = if shown { list(&m["replicas"]) } else { &[] };
+    let by_bus = shown && pool.is_empty() && !own.is_empty() && all.iter().all(|g| !text(&g["bus"]).is_empty());
+    let mut want: Vec<V> = if by_bus {
+        own.split(',').map(bus).collect()
+    } else if !pool.is_empty() {
+        pool.iter().map(|r| r["gpu"].clone()).collect()
+    } else {
+        let row = list(&m["models"]).iter().find(|x| x["id"] == model);
+        row.map(|x| list(&x["basalt"]["gpu_ids"]).to_vec()).unwrap_or_default()
+    };
+    want.sort_by_key(V::to_string);
+    want.dedup();
+    let key = |g: &V| if by_bus { bus(text(&g["bus"])) } else { g["index"].clone() };
+    let used: Vec<&V> = all.iter().filter(|g| want.contains(&key(g))).collect();
+    if !want.is_empty() && used.len() == want.len() { used } else { all.iter().collect() }
+}
 pub fn plan(m: &V) -> V {
     let hw = &m["hardware_static"];
-    let gpu = list(&hw["gpus"])
+    let model = list(&m["models"])
+        .iter()
+        .find(|x| x["status"]["value"] == "loaded" && x["asleep"] != true)
+        .map(|x| text(&x["id"]))
+        .unwrap_or_default();
+    let gpu = model_gpus(m, model)
         .iter()
         .map(|g| text(&g["name"]).trim_start_matches("NVIDIA ").trim_start_matches("GeForce "))
         .filter(|s| !s.is_empty())
@@ -33,11 +61,6 @@ pub fn plan(m: &V) -> V {
         build.push_str(commit)
     }
     let live = &m["live"];
-    let model = list(&m["models"])
-        .iter()
-        .find(|x| x["status"]["value"] == "loaded" && x["asleep"] != true)
-        .map(|x| text(&x["id"]))
-        .unwrap_or_default();
     let busy = matches!(text(&live["state"]), "reading" | "generating" | "loading")
         || number(&live["queued"]) > 0.
         || number(&live["slots"]["active"]) > 0.;
@@ -119,6 +142,38 @@ pub async fn step(remote: &Remote, args: &V) -> Result<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_card_names_the_gpus_of_its_model() {
+        let hw = json!([{"index":0,"name":"NVIDIA GeForce RTX 5090","bus":"0000:01:00.0"},
+            {"index":1,"name":"NVIDIA GeForce RTX 5060 Ti","bus":"0000:0A:00.0"}]);
+        let gpu = |basalt: V, engine: V, replicas: V| {
+            let models = json!([{"id":"other","status":{"value":"unloaded"},"basalt":{"gpu_ids":[0]}},
+                {"id":"m","status":{"value":"loaded"},"basalt":basalt}]);
+            let m = json!({"hardware_static":{"gpus":hw},"models":models,"engine":engine,"replicas":replicas});
+            text(&plan(&m)["gpu"]).to_owned()
+        };
+        let both = "RTX 5090 + RTX 5060 Ti";
+        for (ids, want) in [
+            (json!([0]), "RTX 5090"),
+            (json!([1]), "RTX 5060 Ti"),
+            (json!([0, 1]), both),
+            (json!([1, 0]), both),
+            (json!([0, 7]), both),
+            (V::Null, both),
+        ] {
+            assert_eq!(gpu(json!({"gpu_ids":ids}), V::Null, V::Null), want);
+            // Another model's engine says nothing of this one.
+            let other = json!({"model":"other","gpus":"0000:01:00.0"});
+            assert_eq!(gpu(json!({"gpu_ids":ids}), other, V::Null), want);
+        }
+        // The engine's own PCI addresses decide, unless one is not on the list; a pool runs on every replica's GPU.
+        let own = |bus: &str| gpu(json!({"gpu_ids":[0]}), json!({"model":"m","gpus":bus}), V::Null);
+        assert_eq!(own("00000000:0a:00.0"), "RTX 5060 Ti");
+        assert_eq!(own("0000:0a:00.0,0000:01:00.0"), both);
+        assert_eq!(own("0000:05:00.0"), both);
+        let engine = json!({"model":"m","gpus":"0000:01:00.0"});
+        assert_eq!(gpu(json!({"gpu_ids":[0]}), engine, json!([{"gpu":0},{"gpu":1}])), both);
+    }
     #[test]
     fn dashboard_inputs_and_rates() {
         use sha2::{Digest, Sha256};

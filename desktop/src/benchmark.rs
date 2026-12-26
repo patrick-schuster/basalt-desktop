@@ -104,7 +104,7 @@ impl State {
         self.bench.serial -= 1;
         let serial = self.bench.serial;
         let mut frame = json!({});
-        for key in ["hardware_static", "hardware", "live", "engine", "models"] {
+        for key in ["hardware_static", "hardware", "live", "engine", "models", "replicas"] {
             frame[key] = self.frame[key].clone()
         }
         self.request("benchmark:plan", json!([frame]), move |s, r| {
