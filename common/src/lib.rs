@@ -1,4 +1,6 @@
 //! Shared pack selection, downloads, folder browsing, config block edits, model entry contexts, removal and file helpers.
+#[cfg(windows)]
+mod acl;
 pub mod attach;
 pub mod browse;
 pub mod context;

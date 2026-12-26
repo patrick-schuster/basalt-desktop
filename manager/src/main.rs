@@ -288,7 +288,7 @@ async fn pair(
     current: bool,
 ) -> Result<(), String> {
     let s = load_settings(&paths, port)?;
-    let owner = std::fs::read_to_string(paths.owner_token()).map_err(|e| {
+    let owner = basalt_common::util::read_private_text(&paths.owner_token()).map_err(|e| {
         format!("{}: {e} (is the Manager running with this data folder?)", paths.owner_token().display())
     })?;
     let http = local_client(&paths)?;

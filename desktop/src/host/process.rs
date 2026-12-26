@@ -129,7 +129,9 @@ impl Host {
                 })
                 .await
                 .context("Agent startup timed out.")??;
-                let token = tokio::fs::read_to_string(text(&hello["token_file"])).await?.trim().to_owned();
+                let file = text(&hello["token_file"]);
+                let token = tokio::fs::read_to_string(file).await.with_context(|| format!("Could not read {file}."))?;
+                let token = token.trim().to_owned();
                 ensure!(!token.is_empty(), "The Agent did not supply a token.");
                 *slot =
                     Some(Agent { child, port: port(&hello["agent_port"])?, token, client: transport::http().build()? });
