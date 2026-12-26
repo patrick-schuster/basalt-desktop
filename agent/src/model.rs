@@ -163,6 +163,18 @@ fn too_long(message: &str) -> String {
     }
 }
 
+/// The text of an error the engine reports inside a stream that has begun, `{message}` or a plain string: what became of
+/// the reply, and the engine's reason.
+pub fn stream_error(e: &Value, begun: bool) -> String {
+    let message = e["message"].as_str().or(e.as_str()).map_or_else(|| e.to_string(), String::from);
+    let plain = too_long(&message);
+    if plain != message {
+        return plain;
+    }
+    let reason = message.trim().trim_end_matches('.');
+    format!("{}: {reason}.", if begun { "The reply was cut off" } else { "The engine could not answer" })
+}
+
 pub const CUT_OFF: &str =
     "The reply was cut off: the engine stopped or the connection to it closed. Retry once the engine runs again.";
 

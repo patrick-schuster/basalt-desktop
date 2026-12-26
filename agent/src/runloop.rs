@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agents::Agent;
 use crate::app::App;
-use crate::model::{error_text, Endpoint, Sse, CUT_OFF};
+use crate::model::{error_text, stream_error, Endpoint, Sse, CUT_OFF};
 use crate::settings::Settings;
 use crate::turns::Turns;
 
@@ -485,6 +485,12 @@ async fn stream(
                 break 'read;
             }
             let Ok(d) = serde_json::from_str::<Value>(&data) else { continue };
+            // the engine failed after the stream began; it still ends the stream with [DONE]
+            if !d["error"].is_null() {
+                let begun = turns.read(|t| !s(&t[m], "content").is_empty() || !s(&t[m], "reasoning").is_empty());
+                failed = Some(stream_error(&d["error"], begun));
+                break 'read;
+            }
             if d["usage"].is_object() {
                 usage = d["usage"].clone();
             }

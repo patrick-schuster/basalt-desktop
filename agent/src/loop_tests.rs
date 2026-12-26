@@ -397,6 +397,43 @@ async fn a_stream_without_done_is_a_cut_off_reply() {
     assert_eq!((t[1]["content"].as_str(), t[1]["error"].as_str()), (Some("par"), Some(CUT_OFF)));
 }
 
+/// The engine reports a failure after the stream began as an error frame, and ends the stream as usual after it.
+#[tokio::test]
+async fn an_error_in_the_middle_of_a_reply_is_shown_and_the_text_before_it_stays() {
+    let died = "the engine stopped (exit code -9); the next request restarts it";
+    let error = frame(json!({"error": {"type": "server_error", "message": died}})) + "data: [DONE]\n\n";
+    let text = frame(json!({"choices": [{"delta": {"content": "Half a sent"}}]}));
+    let call = json!([{"index": 0, "id": "w1", "function": {"name": "run", "arguments": "{\"command\":\"echo hi > ran.txt\"}"}}]);
+    let call = frame(json!({"choices": [{"delta": {"tool_calls": call}}]}));
+    for (before, content, said) in [
+        (text, "Half a sent", format!("The reply was cut off: {died}.")),
+        (String::new(), "", format!("The engine could not answer: {died}.")),
+        (call, "", format!("The engine could not answer: {died}.")),
+    ] {
+        let r = rig(vec![&(before + &error)]).await;
+        let agent = work_agent(&r);
+        assert_eq!(run(&r.ctx, &r.turns, Some(&agent), true).await, Outcome::Stopped);
+        let t = r.turns.snapshot();
+        assert_eq!((t[1]["content"].as_str(), t[1]["error"].as_str()), (Some(content), Some(said.as_str())));
+        assert_eq!(t.len(), 2, "no tool runs from a reply that failed");
+        assert!(!r.dir.path().join("ran.txt").exists());
+    }
+}
+
+/// Half an answer of a subagent reaches the main agent with the reason it is only half.
+#[tokio::test]
+async fn a_subagent_that_was_cut_off_says_so_to_the_agent_that_asked() {
+    let ask = call_reply(&[("t1", "task", r#"{"task":"find old"}"#)]);
+    let half = frame(json!({"choices": [{"delta": {"content": "Found it in"}}]}))
+        + &frame(json!({"error": {"message": "the engine stopped"}}))
+        + "data: [DONE]\n\n";
+    let r = rig(vec![&ask, &half, &text_reply("final")]).await;
+    let agent = work_agent(&r);
+    assert_eq!(run(&r.ctx, &r.turns, Some(&agent), true).await, Outcome::Done);
+    let result = r.turns.snapshot().into_iter().find(|t| t["role"] == "tool").unwrap()["content"].clone();
+    assert_eq!(result, "Found it in\n\n[The subagent did not finish. The reply was cut off: the engine stopped.]");
+}
+
 #[tokio::test]
 async fn the_budget_ends_with_a_last_round_without_tools() {
     let again = call_reply(&[("x", "list", "{}")]);

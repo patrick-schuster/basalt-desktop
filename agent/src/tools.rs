@@ -160,10 +160,13 @@ pub async fn exec(ctx: &Arc<Ctx>, agent: &Agent, c: &Value, turns: &Arc<Turns>, 
         run(ctx, &sub, Some(&h), false).await;
         let (answer, steps) = sub.read(|v| {
             let last = v.iter().rev().find(|x| x["role"] == "assistant");
-            let a = last
-                .and_then(|x| x["content"].as_str().filter(|s| !s.is_empty()).or_else(|| x["error"].as_str()))
-                .unwrap_or("The subagent gave no answer.");
-            (a.to_string(), v.iter().filter(|x| x["role"] == "tool").count())
+            let part = |key: &str| last.and_then(|x| x[key].as_str()).filter(|s| !s.is_empty());
+            // half an answer is not passed on as a whole one
+            let a = match (part("content"), part("error")) {
+                (Some(a), Some(e)) => format!("{a}\n\n[The subagent did not finish. {e}]"),
+                (a, e) => a.or(e).unwrap_or("The subagent gave no answer.").to_string(),
+            };
+            (a, v.iter().filter(|x| x["role"] == "tool").count())
         });
         turns.edit(t, |x| x["note"] = json!(plural(steps, "step", "steps")));
         return Ok(answer);
