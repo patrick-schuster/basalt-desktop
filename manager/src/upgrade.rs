@@ -90,7 +90,8 @@ impl Local {
         Ok(Self { http, url: format!("https://localhost:{port}/m/v1") })
     }
     async fn call(&self, paths: &Paths, route: &str, post: bool) -> Result<Value, String> {
-        let owner = fs::read_to_string(paths.owner_token()).map_err(|e| e.to_string())?;
+        let file = paths.owner_token();
+        let owner = basalt_common::util::read_private_text(&file).map_err(|e| format!("{}: {e}", file.display()))?;
         let url = format!("{}/{}", self.url, route);
         let request = if post { self.http.post(url) } else { self.http.get(url) };
         let reply =

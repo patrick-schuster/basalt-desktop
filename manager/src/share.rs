@@ -3,7 +3,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 
-use basalt_common::util::{random_token, write_private};
+use basalt_common::util::{random_token, read_private_text, write_private};
 use serde::Serialize;
 
 use crate::settings::{Paths, Settings};
@@ -40,7 +40,7 @@ pub fn binding(paths: &Paths, s: &Settings) -> Binding {
 
 /// The engine key, made once on first use and kept across Manager restarts.
 pub fn read_or_create_key(path: &std::path::Path) -> Result<String, String> {
-    match std::fs::read_to_string(path) {
+    match read_private_text(path) {
         Ok(t) if !t.trim().is_empty() => Ok(t.trim().to_string()),
         Ok(_) => new_key(path),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => new_key(path),

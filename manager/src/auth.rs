@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::settings::Paths;
-use basalt_common::util::{random_token, write_atomic, write_private};
+use basalt_common::util::{random_token, read_private, read_private_text, write_atomic, write_private};
 
 pub struct Identity {
     pub cert_der: Vec<u8>,
@@ -24,7 +24,7 @@ pub fn identity(paths: &Paths) -> Result<Identity, String> {
         write_private(&kp, &ck.signing_key.serialize_der())?;
     }
     let cert_der = std::fs::read(&cp).map_err(|e| format!("{}: {e}", cp.display()))?;
-    let key_der = std::fs::read(&kp).map_err(|e| format!("{}: {e}", kp.display()))?;
+    let key_der = read_private(&kp).map_err(|e| format!("{}: {e}", kp.display()))?;
     let fingerprint = hex::encode(Sha256::digest(&cert_der));
     Ok(Identity { cert_der, key_der, fingerprint })
 }
@@ -72,7 +72,7 @@ pub fn now() -> u64 {
 impl Devices {
     pub fn load(paths: &Paths, owner: String) -> Result<Self, String> {
         let p = paths.devices();
-        let list = match std::fs::read_to_string(&p) {
+        let list = match read_private_text(&p) {
             Ok(t) => serde_json::from_str(&t).map_err(|e| format!("{}: {e}", p.display()))?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(format!("{}: {e}", p.display())),
